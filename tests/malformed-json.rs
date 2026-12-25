@@ -48,6 +48,17 @@ fn time_with_multibyte_first_char() {
 }
 
 #[test]
+fn time_without_sign() {
+    for time in ["2001-12-31T00:00:00Z", "2001", "x2001-12-31T00:00:00Z", " "] {
+        assert_eq!(
+            ClaimValueData::parse_snak(time_snak(time)),
+            Ok(ClaimValueData::UnknownValue),
+            "{time:?}"
+        );
+    }
+}
+
+#[test]
 fn time_with_malformed_seconds() {
     for time in [
         "+2001-12-31T00:00:",
@@ -81,6 +92,19 @@ fn claim_with_reference_missing_snaks() {
     let mut claim = claim();
     claim["references"] = json!([{ "hash": "abc" }]);
     assert_eq!(ClaimValue::get_prop_from_snak(claim, false), None);
+}
+
+#[test]
+fn claim_with_malformed_reference_pid() {
+    for pid in ["", "é", "P", "Pé"] {
+        let mut claim = claim();
+        claim["references"] = json!([{ "hash": "abc", "snaks": { pid: [item_snak()] } }]);
+        assert_eq!(
+            ClaimValue::get_prop_from_snak(claim, false),
+            None,
+            "{pid:?}"
+        );
+    }
 }
 
 #[test]
