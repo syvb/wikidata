@@ -119,6 +119,8 @@ pub enum ClaimValueData {
     Form(Fid),
     /// A sense ID on Wikidata.
     Sense(Sid),
+    /// A string value whose datatype is unknown.
+    UnknownString(String),
     /// No value.
     #[default]
     NoValue,
@@ -752,8 +754,6 @@ impl ClaimValueData {
     /// # Errors
     /// If the `snak` does not correspond to a valid snak, then an error will be returned.
     pub fn parse_snak(mut snak: Value) -> Result<Self, EntityError> {
-        let mut datavalue: Value = take_prop("datavalue", &mut snak);
-        let datatype: &str = &get_json_string(&take_prop("datatype", &mut snak))?;
         let snaktype: &str = &get_json_string(&take_prop("snaktype", &mut snak))?;
         match snaktype {
             "value" => {}
@@ -761,6 +761,7 @@ impl ClaimValueData {
             "novalue" => return Ok(ClaimValueData::NoValue),
             _ => return Err(EntityError::InvalidSnaktype),
         }
+        let mut datavalue: Value = take_prop("datavalue", &mut snak);
         let type_str = take_prop("type", &mut datavalue)
             .as_str()
             .ok_or(EntityError::InvalidSnaktype)?
@@ -772,7 +773,11 @@ impl ClaimValueData {
                     .as_str()
                     .ok_or(EntityError::ExpectedStringDatatype)?
                     .to_string();
-                match datatype {
+                let datatype = match take_prop("datatype", &mut snak) {
+                    Value::Null => return Ok(ClaimValueData::UnknownString(s)),
+                    datatype => get_json_string(&datatype)?,
+                };
+                match datatype.as_str() {
                     "string" => Ok(ClaimValueData::String(s)),
                     "commonsMedia" => Ok(ClaimValueData::CommonsMedia(s)),
                     "external-id" => Ok(ClaimValueData::ExternalID(s)),
