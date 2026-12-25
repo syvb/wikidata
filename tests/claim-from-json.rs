@@ -124,3 +124,44 @@ fn string_snak_without_datatype() {
     let data = ClaimValueData::parse_snak(snak).unwrap();
     assert_eq!(data, ClaimValueData::UnknownString("a10944801".to_string()));
 }
+
+#[test]
+fn get_prop_from_snak_matches_entity_parsing() {
+    let items = [
+        include_str!("../items/Q1.json"),
+        include_str!("../items/Q106975887.json"),
+        include_str!("../items/Q31928.json"),
+        include_str!("../items/Q42.json"),
+        include_str!("../items/Q45.json"),
+        include_str!("../items/Q513.json"),
+    ];
+    // get_prop_from_snak doesn't use the order from snaks-order and qualifiers-order
+    fn sort_by_pid(mut claim: ClaimValue) -> ClaimValue {
+        claim.qualifiers.sort_by_key(|(pid, _)| *pid);
+        for group in &mut claim.references {
+            group.claims.sort_by_key(|(pid, _)| *pid);
+        }
+        claim
+    }
+
+    let mut with_references = 0;
+    for item in items {
+        let j: serde_json::Value = serde_json::from_str(item).unwrap();
+        let entity = Entity::from_json(j.clone()).unwrap();
+        let (_, raw_entity) = j["entities"].as_object().unwrap().iter().next().unwrap();
+        let claims = raw_entity["claims"].as_object().unwrap();
+        for claim in claims.values().flat_map(|c| c.as_array().unwrap()) {
+            let id = claim["id"].as_str().unwrap();
+            let (_, expected) = entity.claim_by_id(id).unwrap();
+            let parsed = ClaimValue::get_prop_from_snak(claim.clone(), false);
+            if expected.rank == Rank::Deprecated {
+                assert_eq!(parsed, None, "{id}");
+            } else {
+                let parsed = parsed.unwrap_or_else(|| panic!("{id} should parse"));
+                with_references += usize::from(!parsed.references.is_empty());
+                assert_eq!(sort_by_pid(parsed), sort_by_pid(expected.clone()), "{id}");
+            }
+        }
+    }
+    assert!(with_references > 0);
+}

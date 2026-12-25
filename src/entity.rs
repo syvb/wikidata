@@ -690,10 +690,12 @@ fn parse_wb_time(time: &str) -> Result<chrono::DateTime<chrono::offset::Utc>, En
     }
 
     // "Negative years are allowed in formatting but not in parsing.", so we
-    // set the era ourselves, after parsing
-    let is_ce = time.chars().next().ok_or(EntityError::TimeEmpty)? == '+';
-    // the first character might not be a sign at all, so it could be more than one byte long
-    let time = time.get(1..).ok_or(EntityError::NoDateYear)?;
+    // set the era ourselves, after parsing. Wikibase times always have a sign.
+    let (is_ce, time) = match time.split_at_checked(1) {
+        Some(("+", time)) => (true, time),
+        Some(("-", time)) => (false, time),
+        _ => return Err(EntityError::NoDateYear),
+    };
 
     let time_parts: Vec<&str> = time.split('T').collect();
     let dash_parts: Vec<&str> = time_parts[0].split('-').collect();
@@ -887,9 +889,8 @@ impl ClaimValue {
             let mut v: Vec<ReferenceGroup> = Vec::with_capacity(arr.len());
             for reference_group in arr {
                 let reference_group = reference_group.as_object()?;
-                let snaks = reference_group.get("snaks")?;
-                let mut claims = Vec::with_capacity(snaks.as_array()?.len());
-                let snaks = snaks.as_object()?;
+                let snaks = reference_group.get("snaks")?.as_object()?;
+                let mut claims = Vec::with_capacity(snaks.len());
                 for (pid, snak_group) in snaks {
                     for snak in snak_group.as_array()? {
                         // clone, meh
