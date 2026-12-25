@@ -112,3 +112,15 @@ fn lexeme_snak() {
     let data = ClaimValueData::parse_snak(snak.clone()).unwrap();
     assert_eq!(data, ClaimValueData::Lexeme(Lid(361)));
 }
+
+#[test]
+fn string_snak_without_datatype() {
+    // Exact reference snak copied verbatim from Q5959 in Wikidata dump
+    let snak: serde_json::Value = serde_json::from_str(
+        r#"{"snaktype":"value","property":"P1273","datavalue":{"value":"a10944801","type":"string"}}"#,
+    )
+    .unwrap();
+
+    let data = ClaimValueData::parse_snak(snak).unwrap();
+    assert_eq!(data, ClaimValueData::UnknownString("a10944801".to_string()));
+}
