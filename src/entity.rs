@@ -692,7 +692,8 @@ fn parse_wb_time(time: &str) -> Result<chrono::DateTime<chrono::offset::Utc>, En
     // "Negative years are allowed in formatting but not in parsing.", so we
     // set the era ourselves, after parsing
     let is_ce = time.chars().next().ok_or(EntityError::TimeEmpty)? == '+';
-    let time = &time[1..];
+    // the first character might not be a sign at all, so it could be more than one byte long
+    let time = time.get(1..).ok_or(EntityError::NoDateYear)?;
 
     let time_parts: Vec<&str> = time.split('T').collect();
     let dash_parts: Vec<&str> = time_parts[0].split('-').collect();
@@ -737,7 +738,13 @@ fn parse_wb_time(time: &str) -> Result<chrono::DateTime<chrono::offset::Utc>, En
             return Err(EntityError::FloatParse);
         };
 
-        let Ok(sec) = colon_parts.get(2).ok_or(EntityError::MissingSecond)?[0..2].parse() else {
+        // only take the first two characters, to ignore the trailing "Z"
+        let Ok(sec) = colon_parts
+            .get(2)
+            .and_then(|sec_str| sec_str.get(0..2))
+            .ok_or(EntityError::MissingSecond)?
+            .parse()
+        else {
             return Err(EntityError::FloatParse);
         };
         (hour, minute, sec)
@@ -880,14 +887,15 @@ impl ClaimValue {
             let mut v: Vec<ReferenceGroup> = Vec::with_capacity(arr.len());
             for reference_group in arr {
                 let reference_group = reference_group.as_object()?;
-                let mut claims = Vec::with_capacity(reference_group["snaks"].as_array()?.len());
-                let snaks = reference_group["snaks"].as_object()?;
+                let snaks = reference_group.get("snaks")?;
+                let mut claims = Vec::with_capacity(snaks.as_array()?.len());
+                let snaks = snaks.as_object()?;
                 for (pid, snak_group) in snaks {
                     for snak in snak_group.as_array()? {
                         // clone, meh
                         let owned_snak = snak.clone().take();
                         if let Ok(x) = ClaimValueData::parse_snak(owned_snak) {
-                            claims.push((Pid(pid[1..].parse().ok()?), x));
+                            claims.push((Pid(pid.get(1..)?.parse().ok()?), x));
                         }
                     }
                 }
@@ -910,7 +918,7 @@ impl ClaimValue {
                 };
                 for claim in claim_array.drain(..) {
                     if let Ok(x) = ClaimValueData::parse_snak(claim) {
-                        v.push((Pid(pid[1..].parse().ok()?), x));
+                        v.push((Pid(pid.get(1..)?.parse().ok()?), x));
                     }
                 }
             }
