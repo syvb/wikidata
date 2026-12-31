@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, str::FromStr};
 
-use crate::ids::{Fid, Lid, Pid, Qid, Sid, WikiId, consts};
+use crate::ids::{Eid, Fid, Lid, Pid, Qid, Sid, WikiId, consts};
 use crate::text::{Lang, Text};
 use chrono::{DateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ pub struct Entity {
 
 /// The type of entity: normal entity with a Qid, a property with a Pid, or a lexeme with a Lid.
 ///
-/// `EntitySchemas` (with E IDs) are currently unsupported.
+/// `EntitySchemas` (with E IDs) aren't supported as entities, only as the value of a claim.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum EntityType {
@@ -41,6 +41,7 @@ pub enum EntityType {
 
 /// Data relating to a claim value.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum ClaimValueData {
     /// The ID of a file on Wikimedia Commons.
     CommonsMedia(String),
@@ -119,8 +120,16 @@ pub enum ClaimValueData {
     Form(Fid),
     /// A sense ID on Wikidata.
     Sense(Sid),
+    /// An `EntitySchema` ID on Wikidata.
+    EntitySchema(Eid),
     /// A string value whose datatype is unknown.
     UnknownString(String),
+    /// A value of a type that this version of the crate doesn't support, as the raw JSON of the
+    /// whole snak.
+    ///
+    /// Minor releases may add support for more types, which then get their own variant instead of
+    /// this one. The JSON can be passed to [`ClaimValueData::parse_snak`] again to get that variant.
+    Unsupported(Value),
     /// No value.
     #[default]
     NoValue,
@@ -760,31 +769,33 @@ fn parse_wb_time(time: &str) -> Result<chrono::DateTime<chrono::offset::Utc>, En
 impl ClaimValueData {
     /// Parses a snak.
     ///
+    /// Snaks with a type of value that isn't supported are returned as
+    /// [`ClaimValueData::Unsupported`].
+    ///
     /// # Errors
     /// If the `snak` does not correspond to a valid snak, then an error will be returned.
-    pub fn parse_snak(mut snak: Value) -> Result<Self, EntityError> {
-        let snaktype: &str = &get_json_string(&take_prop("snaktype", &mut snak))?;
+    pub fn parse_snak(snak: Value) -> Result<Self, EntityError> {
+        let snaktype: &str = &get_json_string(&snak["snaktype"])?;
         match snaktype {
             "value" => {}
             "somevalue" => return Ok(ClaimValueData::UnknownValue),
             "novalue" => return Ok(ClaimValueData::NoValue),
             _ => return Err(EntityError::InvalidSnaktype),
         }
-        let mut datavalue: Value = take_prop("datavalue", &mut snak);
-        let type_str = take_prop("type", &mut datavalue)
+        let datavalue = &snak["datavalue"];
+        let type_str = datavalue["type"]
             .as_str()
-            .ok_or(EntityError::InvalidSnaktype)?
-            .to_string();
-        let mut value = take_prop("value", &mut datavalue);
-        match &type_str[..] {
+            .ok_or(EntityError::InvalidSnaktype)?;
+        let value = &datavalue["value"];
+        match type_str {
             "string" => {
                 let s = value
                     .as_str()
                     .ok_or(EntityError::ExpectedStringDatatype)?
                     .to_string();
-                let datatype = match take_prop("datatype", &mut snak) {
+                let datatype = match &snak["datatype"] {
                     Value::Null => return Ok(ClaimValueData::UnknownString(s)),
-                    datatype => get_json_string(&datatype)?,
+                    datatype => get_json_string(datatype)?,
                 };
                 match datatype.as_str() {
                     "string" => Ok(ClaimValueData::String(s)),
@@ -795,17 +806,21 @@ impl ClaimValueData {
                     "musical-notation" => Ok(ClaimValueData::MusicNotation(s)),
                     "tabular-data" => Ok(ClaimValueData::TabularData(s)),
                     "url" => Ok(ClaimValueData::Url(s)),
-                    _ => Err(EntityError::InvalidDatatype),
+                    _ => Ok(ClaimValueData::Unsupported(snak)),
                 }
             }
             "wikibase-entityid" => {
-                // the ID could be a entity, lexeme, property, form, or sense
-                let id = get_json_string(&take_prop("id", &mut value))?;
+                // the ID could be a entity, lexeme, property, form, sense, or EntitySchema. Other
+                // letters are probably a type of ID that we don't know about.
+                let id = get_json_string(&value["id"])?;
                 match id.chars().next().ok_or(EntityError::BadId)? {
                     'Q' => Ok(ClaimValueData::Item(Qid(id[1..]
                         .parse()
                         .map_err(|_| EntityError::BadId)?))),
                     'P' => Ok(ClaimValueData::Property(Pid(id[1..]
+                        .parse()
+                        .map_err(|_| EntityError::BadId)?))),
+                    'E' => Ok(ClaimValueData::EntitySchema(Eid(id[1..]
                         .parse()
                         .map_err(|_| EntityError::BadId)?))),
                     'L' => {
@@ -824,49 +839,49 @@ impl ClaimValueData {
                                     Lid(parts[0][1..].parse().map_err(|_| EntityError::BadId)?),
                                     parts[1][1..].parse().map_err(|_| EntityError::BadId)?,
                                 ))),
+                                'A'..='Z' => Ok(ClaimValueData::Unsupported(snak)),
                                 _ => Err(EntityError::BadId),
                             },
                             _ => Err(EntityError::BadId),
                         }
                     }
+                    'A'..='Z' => Ok(ClaimValueData::Unsupported(snak)),
                     _ => Err(EntityError::BadId),
                 }
             }
             "globecoordinate" => {
                 Ok(ClaimValueData::GlobeCoordinate {
                     // altitude field is deprecated and we ignore it
-                    lat: parse_wb_number(&take_prop("latitude", &mut value))?,
-                    lon: parse_wb_number(&take_prop("longitude", &mut value))?,
+                    lat: parse_wb_number(&value["latitude"])?,
+                    lon: parse_wb_number(&value["longitude"])?,
                     // sometimes precision is missing, default it to 1.0
-                    precision: parse_wb_number(&take_prop("precision", &mut value)).unwrap_or(1.0),
+                    precision: parse_wb_number(&value["precision"]).unwrap_or(1.0),
                     // globe *can* be any IRI, but it practice it's almost always an entity URI
                     // so we return None if it doesn't match our expectations
-                    globe: try_get_as_qid(&take_prop("globe", &mut value))?,
+                    globe: try_get_as_qid(&value["globe"])?,
                 })
             }
             "quantity" => Ok(ClaimValueData::Quantity {
-                amount: parse_wb_number(&take_prop("amount", &mut value))?,
-                upper_bound: parse_wb_number(&take_prop("upperBound", &mut value)).ok(),
-                lower_bound: parse_wb_number(&take_prop("lowerBound", &mut value)).ok(),
-                unit: try_get_as_qid(&take_prop("unit", &mut value)).ok(),
+                amount: parse_wb_number(&value["amount"])?,
+                upper_bound: parse_wb_number(&value["upperBound"]).ok(),
+                lower_bound: parse_wb_number(&value["lowerBound"]).ok(),
+                unit: try_get_as_qid(&value["unit"]).ok(),
             }),
             // our time parsing code can't handle a few edge cases (really old years), so we
-            "time" => Ok(
-                match parse_wb_time(&get_json_string(&take_prop("time", &mut value))?) {
-                    Ok(date_time) => ClaimValueData::DateTime {
-                        date_time,
-                        precision: parse_wb_number(&take_prop("precision", &mut value))
-                            .map_err(|_| EntityError::InvalidPrecision)?
-                            as u8,
-                    },
-                    Err(_) => ClaimValueData::UnknownValue,
+            "time" => Ok(match parse_wb_time(&get_json_string(&value["time"])?) {
+                Ok(date_time) => ClaimValueData::DateTime {
+                    date_time,
+                    precision: parse_wb_number(&value["precision"])
+                        .map_err(|_| EntityError::InvalidPrecision)?
+                        as u8,
                 },
-            ),
+                Err(_) => ClaimValueData::UnknownValue,
+            }),
             "monolingualtext" => Ok(ClaimValueData::MonolingualText(Text {
-                text: get_json_string(&take_prop("text", &mut value))?,
-                lang: Lang(get_json_string(&take_prop("language", &mut value))?),
+                text: get_json_string(&value["text"])?,
+                lang: Lang(get_json_string(&value["language"])?),
             })),
-            _ => Err(EntityError::UnknownDatatype),
+            _ => Ok(ClaimValueData::Unsupported(snak)),
         }
     }
 }

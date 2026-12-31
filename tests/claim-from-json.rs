@@ -114,6 +114,18 @@ fn lexeme_snak() {
 }
 
 #[test]
+fn entity_schema_snak() {
+    // copied from Q5
+    let snak: serde_json::Value = serde_json::from_str(
+        r#"{"snaktype":"value","property":"P12861","hash":"34b7d4958b851bb01512a33910006bf24d0f5a0b","datavalue":{"value":{"id":"E10","entity-type":"entity-schema"},"type":"wikibase-entityid"},"datatype":"entity-schema"}"#,
+    )
+    .unwrap();
+
+    let data = ClaimValueData::parse_snak(snak).unwrap();
+    assert_eq!(data, ClaimValueData::EntitySchema(Eid(10)));
+}
+
+#[test]
 fn string_snak_without_datatype() {
     // Exact reference snak copied verbatim from Q5959 in Wikidata dump
     let snak: serde_json::Value = serde_json::from_str(

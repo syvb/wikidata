@@ -16,3 +16,16 @@ jobs:
         run: cargo test --all-features
       - name: Check formatting
         run: cargo fmt -- --check
+
+  msrv:
+    name: Check minimum supported Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal --no-self-update
+          rustup default "$msrv"
+      - name: Check
+        run: cargo check --all-features
