@@ -8,6 +8,7 @@ use serde_json::Value;
 
 /// A Wikibase entity: this could be an entity, property, or lexeme.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Entity {
     /// Unique identifier
     pub id: WikiId,
@@ -41,6 +42,7 @@ pub enum EntityType {
 
 /// Data relating to a claim value.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum ClaimValueData {
     /// The ID of a file on Wikimedia Commons.
     CommonsMedia(String),
@@ -155,7 +157,8 @@ impl FromStr for Rank {
 }
 
 /// A group of claims that make up a single reference.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ReferenceGroup {
     /// All of the claims.
     pub claims: Vec<(Pid, ClaimValueData)>,
@@ -165,6 +168,7 @@ pub struct ReferenceGroup {
 
 /// A claim value.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ClaimValue {
     /// The data of the claim.
     pub data: ClaimValueData,
@@ -184,6 +188,7 @@ pub struct SiteName(pub String);
 
 /// A sitelink value.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SitelinkValue {
     /// The title of the site link.
     pub title: String,

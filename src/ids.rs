@@ -35,6 +35,7 @@ impl FromStr for WikiId {
 
 /// An error parsing an ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IdParseError {
     /// The number couldn't be parsed.
     UnparseableNumber(ParseIntError),
