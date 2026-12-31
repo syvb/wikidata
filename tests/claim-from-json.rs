@@ -96,7 +96,7 @@ fn mono_text_snak() {
 fn date_snak() {
     let j: serde_json::Value = serde_json::from_str(include_str!("../items/Q42.json")).unwrap();
     let snak = &j["entities"]["Q42"]["claims"]["P569"][0]["mainsnak"];
-    println! {"{snak:?}"};
+    println!("{snak:?}");
     let data = ClaimValueData::parse_snak(snak.clone()).unwrap();
     assert_eq!(
         &format!("{data:?}"),

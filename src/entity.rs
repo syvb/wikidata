@@ -288,7 +288,7 @@ impl Entity {
                         let mut map = BTreeMap::new();
                         for (key, val) in json_map {
                             map.insert(
-                                Lang(key.to_string()),
+                                Lang(key.clone()),
                                 val.as_object()
                                     .ok_or(EntityError::ExpectedObject)?
                                     .get("value")
@@ -314,7 +314,7 @@ impl Entity {
                 let mut map = BTreeMap::new();
                 for (key, val) in json_map {
                     map.insert(
-                        Lang(key.to_string()),
+                        Lang(key.clone()),
                         val.as_array()
                             .ok_or(EntityError::ExpectedAliasArray)?
                             .iter()
@@ -344,7 +344,7 @@ impl Entity {
                 for (key, val) in json_map {
                     let obj = val.as_object().ok_or(EntityError::ExpectedObject)?;
                     map.insert(
-                        SiteName(key.to_string()),
+                        SiteName(key.clone()),
                         SitelinkValue {
                             title: obj
                                 .get("title")
@@ -366,7 +366,7 @@ impl Entity {
                                     Qid::from_str(raw_id).ok()
                                 })
                                 .collect(),
-                            url: obj.get("url").map(std::string::ToString::to_string),
+                            url: obj.get("url").and_then(Value::as_str).map(str::to_string),
                         },
                     );
                 }
@@ -871,9 +871,10 @@ impl ClaimValueData {
             "time" => Ok(match parse_wb_time(&get_json_string(&value["time"])?) {
                 Ok(date_time) => ClaimValueData::DateTime {
                     date_time,
-                    precision: parse_wb_number(&value["precision"])
-                        .map_err(|_| EntityError::InvalidPrecision)?
-                        as u8,
+                    precision: value["precision"]
+                        .as_u64()
+                        .and_then(|precision| u8::try_from(precision).ok())
+                        .ok_or(EntityError::InvalidPrecision)?,
                 },
                 Err(_) => ClaimValueData::UnknownValue,
             }),

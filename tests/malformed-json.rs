@@ -1,7 +1,7 @@
 //! Malformed input should be reported as an error (or as `None`), and never cause a panic.
 
 use serde_json::{Value, json};
-use wikidata::{ClaimValue, ClaimValueData, Entity, Pid, Qid};
+use wikidata::{ClaimValue, ClaimValueData, Entity, EntityError, Pid, Qid};
 
 fn time_snak(time: &str) -> Value {
     json!({
@@ -70,6 +70,38 @@ fn time_with_malformed_seconds() {
             ClaimValueData::parse_snak(time_snak(time)),
             Ok(ClaimValueData::UnknownValue),
             "{time:?}"
+        );
+    }
+}
+
+#[test]
+fn time_with_malformed_precision() {
+    let snak_with_precision = |precision: &Value| {
+        let mut snak = time_snak("+2001-12-31T00:00:00Z");
+        snak["datavalue"]["value"]["precision"] = precision.clone();
+        ClaimValueData::parse_snak(snak)
+    };
+
+    for bad in [
+        json!(-5),
+        json!(256),
+        json!(11.7),
+        json!("NaN"),
+        json!(null),
+    ] {
+        assert_eq!(
+            snak_with_precision(&bad),
+            Err(EntityError::InvalidPrecision),
+            "{bad}"
+        );
+    }
+    for good in 0..=14 {
+        assert!(
+            matches!(
+                snak_with_precision(&json!(good)),
+                Ok(ClaimValueData::DateTime { precision, .. }) if precision == good
+            ),
+            "{good}"
         );
     }
 }
