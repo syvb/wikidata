@@ -366,7 +366,7 @@ impl Entity {
                                     Qid::from_str(raw_id).ok()
                                 })
                                 .collect(),
-                            url: obj.get("url").map(std::string::ToString::to_string),
+                            url: obj.get("url").and_then(Value::as_str).map(str::to_string),
                         },
                     );
                 }
