@@ -871,9 +871,10 @@ impl ClaimValueData {
             "time" => Ok(match parse_wb_time(&get_json_string(&value["time"])?) {
                 Ok(date_time) => ClaimValueData::DateTime {
                     date_time,
-                    precision: parse_wb_number(&value["precision"])
-                        .map_err(|_| EntityError::InvalidPrecision)?
-                        as u8,
+                    precision: value["precision"]
+                        .as_u64()
+                        .and_then(|precision| u8::try_from(precision).ok())
+                        .ok_or(EntityError::InvalidPrecision)?,
                 },
                 Err(_) => ClaimValueData::UnknownValue,
             }),
