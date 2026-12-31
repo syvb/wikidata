@@ -288,7 +288,7 @@ impl Entity {
                         let mut map = BTreeMap::new();
                         for (key, val) in json_map {
                             map.insert(
-                                Lang(key.to_string()),
+                                Lang(key.clone()),
                                 val.as_object()
                                     .ok_or(EntityError::ExpectedObject)?
                                     .get("value")
@@ -314,7 +314,7 @@ impl Entity {
                 let mut map = BTreeMap::new();
                 for (key, val) in json_map {
                     map.insert(
-                        Lang(key.to_string()),
+                        Lang(key.clone()),
                         val.as_array()
                             .ok_or(EntityError::ExpectedAliasArray)?
                             .iter()
@@ -344,7 +344,7 @@ impl Entity {
                 for (key, val) in json_map {
                     let obj = val.as_object().ok_or(EntityError::ExpectedObject)?;
                     map.insert(
-                        SiteName(key.to_string()),
+                        SiteName(key.clone()),
                         SitelinkValue {
                             title: obj
                                 .get("title")

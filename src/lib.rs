@@ -10,7 +10,6 @@
 #![warn(clippy::pedantic)]
 #![warn(missing_docs)]
 #![allow(clippy::wildcard_imports)]
-#![allow(clippy::module_name_repetitions)]
 #![allow(clippy::too_many_lines)]
 
 pub(crate) mod entity;
