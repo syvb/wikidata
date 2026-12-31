@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, str::FromStr};
 
-use crate::ids::{Fid, Lid, Pid, Qid, Sid, WikiId, consts};
+use crate::ids::{Eid, Fid, Lid, Pid, Qid, Sid, WikiId, consts};
 use crate::text::{Lang, Text};
 use chrono::{DateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ pub struct Entity {
 
 /// The type of entity: normal entity with a Qid, a property with a Pid, or a lexeme with a Lid.
 ///
-/// `EntitySchemas` (with E IDs) are currently unsupported.
+/// `EntitySchemas` (with E IDs) aren't supported as entities, only as the value of a claim.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum EntityType {
@@ -120,6 +120,8 @@ pub enum ClaimValueData {
     Form(Fid),
     /// A sense ID on Wikidata.
     Sense(Sid),
+    /// An `EntitySchema` ID on Wikidata.
+    EntitySchema(Eid),
     /// A string value whose datatype is unknown.
     UnknownString(String),
     /// No value.
@@ -800,13 +802,16 @@ impl ClaimValueData {
                 }
             }
             "wikibase-entityid" => {
-                // the ID could be a entity, lexeme, property, form, or sense
+                // the ID could be a entity, lexeme, property, form, sense, or EntitySchema
                 let id = get_json_string(&take_prop("id", &mut value))?;
                 match id.chars().next().ok_or(EntityError::BadId)? {
                     'Q' => Ok(ClaimValueData::Item(Qid(id[1..]
                         .parse()
                         .map_err(|_| EntityError::BadId)?))),
                     'P' => Ok(ClaimValueData::Property(Pid(id[1..]
+                        .parse()
+                        .map_err(|_| EntityError::BadId)?))),
+                    'E' => Ok(ClaimValueData::EntitySchema(Eid(id[1..]
                         .parse()
                         .map_err(|_| EntityError::BadId)?))),
                     'L' => {

@@ -7,7 +7,8 @@ pub mod consts;
 
 /// Three main types of IDs entities can have.
 ///
-/// `EntitySchemas` (with E IDs) are currently unsupported.
+/// `EntitySchema` IDs aren't included, since `EntitySchema`s aren't Wikibase entities. See [`Eid`]
+/// for those.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum WikiId {
@@ -70,20 +71,6 @@ macro_rules! id_def {
         #[doc = $full_name]
         pub struct $name(pub u64);
 
-        impl $name {
-            /// Get the URL to access data about the claim on Wikidata.
-            #[must_use]
-            pub fn json_url(&self) -> String {
-                format!(
-                    concat!(
-                        "https://www.wikidata.org/wiki/Special:EntityData/",
-                        $letter,
-                        "{}.json"
-                    ),
-                    self.0
-                )
-            }
-        }
         impl FromStr for $name {
             type Err = IdParseError;
 
@@ -111,6 +98,31 @@ macro_rules! id_def {
 id_def!(Qid, "entity ID", "Q", 'Q');
 id_def!(Pid, "property ID", "P", 'P');
 id_def!(Lid, "lexeme ID", "L", 'L');
+id_def!(Eid, "`EntitySchema` ID", "E", 'E');
+
+macro_rules! json_url_def {
+    ($name:ident, $letter:expr) => {
+        impl $name {
+            /// Get the URL to access data about the claim on Wikidata.
+            #[must_use]
+            pub fn json_url(&self) -> String {
+                format!(
+                    concat!(
+                        "https://www.wikidata.org/wiki/Special:EntityData/",
+                        $letter,
+                        "{}.json"
+                    ),
+                    self.0
+                )
+            }
+        }
+    };
+}
+
+// Special:EntityData doesn't have EntitySchemas, so there isn't one for Eid
+json_url_def!(Qid, "Q");
+json_url_def!(Pid, "P");
+json_url_def!(Lid, "L");
 
 macro_rules! lexeme_subid_def {
     ($name:ident, $full_name:expr, $letter:expr, $khar:expr) => {
@@ -194,6 +206,9 @@ pub mod test {
         let lexeme = Lid(2);
         assert_eq!(format!("{lexeme}"), "L2");
 
+        let schema = Eid(10);
+        assert_eq!(format!("{schema}"), "E10");
+
         let sense = Sid(Lid(5), 9);
         assert_eq!(format!("{sense}"), "L5-S9");
 
@@ -206,6 +221,9 @@ pub mod test {
         assert_eq!(Qid::from_str("Q42").unwrap(), Qid(42));
         assert_eq!(Lid::from_str("L944114").unwrap(), Lid(944_114));
         assert_eq!(Pid::from_str("P1341").unwrap(), Pid(1341));
+        assert_eq!(Eid::from_str("E10").unwrap(), Eid(10));
+        assert_eq!(Eid::from_str("Q10"), Err(IdParseError::InvalidPrefix));
+        assert!(Eid::from_str("E").is_err());
         assert_eq!(Pid::from_str("Q1341"), Err(IdParseError::InvalidPrefix));
         assert_eq!(Pid::from_str("1341"), Err(IdParseError::InvalidPrefix));
         assert!(Qid::from_str("Q").is_err());
